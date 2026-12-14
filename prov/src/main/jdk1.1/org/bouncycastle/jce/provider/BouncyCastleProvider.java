@@ -43,7 +43,7 @@ import org.bouncycastle.jcajce.provider.util.AsymmetricKeyInfoConverter;
 public final class BouncyCastleProvider extends Provider
     implements ConfigurableProvider
 {
-    private static String info = "BouncyCastle Security Provider v1.87";
+    private static String info = "BouncyCastle Security Provider v1.87-patched";
 
     public static final String PROVIDER_NAME = "BC";
 

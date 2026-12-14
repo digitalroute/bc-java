@@ -135,10 +135,14 @@ task stampVersion {
         def bcpqcStamp = "BouncyCastle Post-Quantum Security Provider v${gradleVersion}".toString()
 
         def numericVersion
-        def hasSnapshot = gradleVersion.endsWith('-SNAPSHOT')
-        def baseVersion = hasSnapshot
-            ? gradleVersion.substring(0, gradleVersion.length() - '-SNAPSHOT'.length())
+        // DigitalRoute export-control build: "-patched" is kept in the info string only.
+        def unpatchedVersion = gradleVersion.endsWith('-patched')
+            ? gradleVersion.substring(0, gradleVersion.length() - '-patched'.length())
             : gradleVersion
+        def hasSnapshot = unpatchedVersion.endsWith('-SNAPSHOT')
+        def baseVersion = hasSnapshot
+            ? unpatchedVersion.substring(0, unpatchedVersion.length() - '-SNAPSHOT'.length())
+            : unpatchedVersion
         def parts = baseVersion.split('\\.')
         if (parts.length == 2)
         {
@@ -160,13 +164,13 @@ task stampVersion {
 
         def infoReplacements = [
             (file('src/main/java/org/bouncycastle/jce/provider/BouncyCastleProvider.java')):
-                ~/BouncyCastle Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?/,
+                ~/BouncyCastle Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?(?:-patched)?/,
             (file('src/main/jdk1.1/org/bouncycastle/jce/provider/BouncyCastleProvider.java')):
-                ~/BouncyCastle Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?/,
+                ~/BouncyCastle Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?(?:-patched)?/,
             (file('src/main/jdk1.4/org/bouncycastle/jce/provider/BouncyCastleProvider.java')):
-                ~/BouncyCastle Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?/,
+                ~/BouncyCastle Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?(?:-patched)?/,
             (file('src/main/java/org/bouncycastle/pqc/jcajce/provider/BouncyCastlePQCProvider.java')):
-                ~/BouncyCastle Post-Quantum Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?/
+                ~/BouncyCastle Post-Quantum Security Provider v\d+(?:\.\d+){1,2}(?:-SNAPSHOT)?(?:-patched)?/
         ]
 
         def numericPattern = ~/super\(PROVIDER_NAME,\s*\d+(?:\.\d+)?\s*,/

@@ -22,7 +22,7 @@ public class BouncyCastlePQCProvider
     extends Provider
     implements ConfigurableProvider
 {
-    private static String info = "BouncyCastle Post-Quantum Security Provider v1.87";
+    private static String info = "BouncyCastle Post-Quantum Security Provider v1.87-patched";
 
     public static String PROVIDER_NAME = "BCPQC";
 

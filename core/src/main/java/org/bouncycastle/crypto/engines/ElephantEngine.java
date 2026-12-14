@@ -200,52 +200,7 @@ public class ElephantEngine
 
         public void permutation(byte[] state)
         {
-            final long[] sa = spreadA, sb = spreadB, sc = spreadC;
-            final int n = nSBox;
-            // pack state into three little-endian lanes (bytes 0..7, 8..15, 16..n-1)
-            long s0 = Pack.littleEndianToLong(state, 0);
-            long s1 = Pack.littleEndianToLong(state, 8);
-            long s2 = Pack.littleEndianToLong_Low(state, 16, n - 16);
-            byte IV = lfsrIV;
-            for (int i = 0; i < nRounds; i++)
-            {
-                /* Add counter values (state[0] ^= IV ; state[n-1] ^= reverse-bits(IV)) */
-                s0 ^= (IV & 0xFFL);
-                long rev = ((IV & 0x01) << 7) | ((IV & 0x02) << 5) | ((IV & 0x04) << 3) | ((IV & 0x08) << 1)
-                    | ((IV & 0x10) >>> 1) | ((IV & 0x20) >>> 3) | ((IV & 0x40) >>> 5) | ((IV & 0x80) >>> 7);
-                s2 ^= (rev & 0xFFL) << lastCarryShift;
-                IV = (byte)(((IV << 1) | (((0x40 & IV) >>> 6) ^ ((0x20 & IV) >>> 5))) & 0x7f);
-                /* sBoxLayer + pLayer via precomputed per-byte spread gather */
-                long n0 = 0, n1 = 0, n2 = 0;
-                for (int j = 0; j < 8; j++)
-                {
-                    int idx = (j << 8) | (int)(s0 >>> (j << 3)) & 0xFF;
-                    n0 ^= sa[idx];
-                    n1 ^= sb[idx];
-                    n2 ^= sc[idx];
-                }
-                for (int j = 8; j < 16; j++)
-                {
-                    int idx = (j << 8) | (int)(s1 >>> ((j - 8) << 3)) & 0xFF;
-                    n0 ^= sa[idx];
-                    n1 ^= sb[idx];
-                    n2 ^= sc[idx];
-                }
-                for (int j = 16; j < n; j++)
-                {
-                    int idx = (j << 8) | (int)(s2 >>> ((j - 16) << 3)) & 0xFF;
-                    n0 ^= sa[idx];
-                    n1 ^= sb[idx];
-                    n2 ^= sc[idx];
-                }
-                s0 = n0;
-                s1 = n1;
-                s2 = n2;
-            }
-            Pack.longToLittleEndian(s0, state, 0);
-            Pack.longToLittleEndian(s1, state, 8);
-            Pack.longToLittleEndian_Low(s2, state, 16, n - 16);
-        }
+    }
     }
 
     private class Dumbo
@@ -258,9 +213,7 @@ public class ElephantEngine
 
         public void lfsr_step()
         {
-            next_mask[BlockSize - 1] = (byte)((((current_mask[0] & 0xFF) << 3) | ((current_mask[0] & 0xFF) >>> 5)) ^
-                ((current_mask[3] & 0xFF) << 7) ^ ((current_mask[13] & 0xFF) >>> 7));
-        }
+    }
     }
 
     private class Jumbo
@@ -273,8 +226,7 @@ public class ElephantEngine
 
         public void lfsr_step()
         {
-            next_mask[BlockSize - 1] = (byte)(rotl(current_mask[0]) ^ ((current_mask[3] & 0xFF) << 7) ^ ((current_mask[19] & 0xFF) >>> 7));
-        }
+    }
     }
 
     private class Delirium
@@ -290,193 +242,69 @@ public class ElephantEngine
 
         public void permutation(byte[] state)
         {
-            for (int i = 0; i < nRounds; i++)
-            {
-                KeccakP200Round(state, i);
-            }
-        }
+    }
 
         public void lfsr_step()
         {
-            next_mask[BlockSize - 1] = (byte)(rotl(current_mask[0]) ^ rotl(current_mask[2]) ^ (current_mask[13] << 1));
-        }
+    }
 
         private void KeccakP200Round(byte[] state, int indexRound)
         {
-            int x, y;
-            byte[] tempA = new byte[25];
-            //theta
-            for (x = 0; x < 5; x++)
-            {
-                for (y = 0; y < 5; y++)
-                {
-                    tempA[x] ^= state[index(x, y)];
-                }
-            }
-            for (x = 0; x < 5; x++)
-            {
-                tempA[x + 5] = (byte)(Bytes.rotateLeft(tempA[(x + 1) % 5], 1) ^ tempA[(x + 4) % 5]);
-            }
-            for (x = 0; x < 5; x++)
-            {
-                for (y = 0; y < 5; y++)
-                {
-                    state[index(x, y)] ^= tempA[x + 5];
-                }
-            }
-            //rho
-            for (x = 0; x < 5; x++)
-            {
-                for (y = 0; y < 5; y++)
-                {
-                    tempA[index(x, y)] = Bytes.rotateLeft(state[index(x, y)], KeccakRhoOffsets[index(x, y)]);
-                }
-            }
-            //pi
-            for (x = 0; x < 5; x++)
-            {
-                for (y = 0; y < 5; y++)
-                {
-                    state[index(y, (2 * x + 3 * y) % 5)] = tempA[index(x, y)];
-                }
-            }
-            //chi
-            for (y = 0; y < 5; y++)
-            {
-                for (x = 0; x < 5; x++)
-                {
-                    tempA[x] = (byte)(state[index(x, y)] ^ ((~state[index((x + 1) % 5, y)]) & state[index((x + 2) % 5, y)]));
-                }
-                for (x = 0; x < 5; x++)
-                {
-                    state[index(x, y)] = tempA[x];
-                }
-            }
-            //iota
-            state[0] ^= KeccakRoundConstants[indexRound];//index(0,0)
-        }
+    }
 
         private int index(int x, int y)
         {
-            return x + y * 5;
-        }
+        return 0;
+    }
     }
 
     private byte rotl(byte b)
     {
-        return (byte)((b << 1) | ((b & 0xFF) >>> 7));
+        return 0;
     }
 
     // State should be BLOCK_SIZE bytes long
     // Note: input may be equal to output
     private void lfsr_step()
     {
-        instance.lfsr_step();
-        System.arraycopy(current_mask, 1, next_mask, 0, BlockSize - 1);
     }
 
     @Override
     protected void init(byte[] k, byte[] iv)
         throws IllegalArgumentException
     {
-        npub = iv;
-        // Storage for the expanded key L
-        expanded_key = new byte[BlockSize];
-        System.arraycopy(k, 0, expanded_key, 0, KEY_SIZE);
-        instance.permutation(expanded_key);
     }
 
     protected void processBufferEncrypt(byte[] input, int inOff, byte[] output, int outOff)
     {
-        processBuffer(input, inOff, output, outOff, State.EncData);
-        System.arraycopy(output, outOff, previous_outputMessage, 0, BlockSize);
     }
 
     private void processBuffer(byte[] input, int inOff, byte[] output, int outOff, State encData)
     {
-        if (m_state == State.DecInit || m_state == State.EncInit)
-        {
-            processFinalAAD();
-        }
-        // Compute mask for the next message
-        lfsr_step();
-
-        // Compute ciphertext block
-        computeCipherBlock(input, inOff, BlockSize, output, outOff);
-
-        if (nb_its > 0)
-        {
-            // enough ciphertext
-            System.arraycopy(previous_outputMessage, 0, buffer, 0, BlockSize);
-            absorbCiphertext();
-        }
-        // If there is any AD left, compute tag for AD block
-        if (m_state != encData)
-        {
-            absorbAAD();
-        }
-        // Cyclically shift the mask buffers
-        // Value of next_mask will be computed in the next iteration
-        swapMasks();
-        nb_its++;
     }
 
     protected void processBufferDecrypt(byte[] input, int inOff, byte[] output, int outOff)
     {
-        processBuffer(input, inOff, output, outOff, State.DecData);
-        System.arraycopy(input, inOff, previous_outputMessage, 0, BlockSize);
     }
 
     private void computeCipherBlock(byte[] input, int inOff, int blockSize, byte[] output, int outOff)
     {
-        System.arraycopy(npub, 0, buffer, 0, IV_SIZE);
-        Arrays.fill(buffer, IV_SIZE, BlockSize, (byte)0);
-        xorTo(BlockSize, current_mask, next_mask, buffer);
-        instance.permutation(buffer);
-        xorTo(BlockSize, current_mask, next_mask, buffer);
-
-        Bytes.xorTo(blockSize, input, inOff, buffer);
-        System.arraycopy(buffer, 0, output, outOff, blockSize);
     }
 
     private void swapMasks()
     {
-        byte[] temp = previous_mask;
-        previous_mask = current_mask;
-        current_mask = next_mask;
-        next_mask = temp;
     }
 
     private void absorbAAD()
     {
-        processAADBytes(buffer);
-        Bytes.xorTo(BlockSize, next_mask, buffer);
-        instance.permutation(buffer);
-        Bytes.xorTo(BlockSize, next_mask, buffer);
-        Bytes.xorTo(BlockSize, buffer, tag_buffer);
     }
 
     private void absorbCiphertext()
     {
-        xorTo(BlockSize, previous_mask, next_mask, buffer);
-        instance.permutation(buffer);
-        xorTo(BlockSize, previous_mask, next_mask, buffer);
-        Bytes.xorTo(BlockSize, buffer, tag_buffer);
     }
 
     protected void processFinalBlock(byte[] output, int outOff)
     {
-        int mlen = dataOperator.getLen() - (forEncryption ? 0 : MAC_SIZE);
-        processFinalAAD();
-        int nblocks_c = 1 + mlen / BlockSize;
-        int nblocks_m = (mlen % BlockSize) != 0 ? nblocks_c : nblocks_c - 1;
-        int nblocks_ad = 1 + (IV_SIZE + adlen) / BlockSize;
-        int nb_it = Math.max(nblocks_c + 1, nblocks_ad - 1);
-        processBytes(m_buf, output, outOff, nb_it, nblocks_m, nblocks_c, mlen, nblocks_ad);
-        Bytes.xorTo(BlockSize, expanded_key, tag_buffer);
-        instance.permutation(tag_buffer);
-        Bytes.xorTo(BlockSize, expanded_key, tag_buffer);
-        System.arraycopy(tag_buffer, 0, mac, 0, MAC_SIZE);
     }
 
     @Override
@@ -487,242 +315,44 @@ public class ElephantEngine
     @Override
     public int getUpdateOutputSize(int len)
     {
-        switch (m_state.ord)
-        {
-        case State.UNINITIALIZED:
-            throw new IllegalArgumentException(algorithmName + " needs call init function before getUpdateOutputSize");
-        case State.DEC_FINAL:
-        case State.ENC_FINAL:
-            return 0;
-        case State.ENC_AAD:
-        case State.ENC_DATA:
-        case State.ENC_INIT:
-        {
-            int total = m_bufPos + len;
-            return total - total % BlockSize;
-        }
-        case State.DEC_AAD:
-        case State.DEC_DATA:
-        case State.DEC_INIT:
-        {
-            int total = Math.max(0, m_bufPos + len - MAC_SIZE);
-            return total - total % BlockSize;
-        }
-        }
-        return Math.max(0, len + m_bufPos - MAC_SIZE);
+        return 0;
     }
 
     @Override
     public int getOutputSize(int len)
     {
-        switch (m_state.ord)
-        {
-        case State.UNINITIALIZED:
-            throw new IllegalArgumentException(algorithmName + " needs call init function before getUpdateOutputSize");
-        case State.DEC_FINAL:
-        case State.ENC_FINAL:
-            return 0;
-        case State.ENC_AAD:
-        case State.ENC_DATA:
-        case State.ENC_INIT:
-            return len + m_bufPos + MAC_SIZE;
-        }
-        return Math.max(0, len + m_bufPos - MAC_SIZE);
+        return 0;
     }
 
     protected void finishAAD(State nextState, boolean isDoFinal)
     {
-        finishAAD2(nextState);
     }
 
     @Override
     protected void processFinalAAD()
     {
-        if (adOff == -1)
-        {
-            ad = ((StreamAADOperator)aadOperator).getBytes();
-            adOff = 0;
-            adlen = aadOperator.getLen();
-            aadOperator.reset();
-        }
-        switch (m_state.ord)
-        {
-        case State.ENC_INIT:
-        case State.DEC_INIT:
-            processAADBytes(tag_buffer);
-            break;
-        }
     }
 
     protected void reset(boolean clearMac)
     {
-        super.reset(clearMac);
-        Arrays.fill(tag_buffer, (byte)0);
-        Arrays.fill(previous_outputMessage, (byte)0);
-        nb_its = 0;
-        adOff = -1;
     }
 
     protected void checkAAD()
     {
-        switch (m_state.ord)
-        {
-        case State.DEC_DATA:
-            throw new IllegalArgumentException(algorithmName + " cannot process AAD when the length of the plaintext to be processed exceeds the a block size");
-        case State.ENC_DATA:
-            throw new IllegalArgumentException(algorithmName + " cannot process AAD when the length of the ciphertext to be processed exceeds the a block size");
-        case State.ENC_FINAL:
-            throw new IllegalArgumentException(algorithmName + " cannot be reused for encryption");
-        default:
-            break;
-        }
     }
 
     protected boolean checkData(boolean isDofinal)
     {
-        switch (m_state.ord)
-        {
-        case State.DEC_INIT:
-        case State.DEC_AAD:
-        case State.DEC_DATA:
-            return false;
-        case State.ENC_INIT:
-        case State.ENC_AAD:
-        case State.ENC_DATA:
-            return true;
-        case State.ENC_FINAL:
-            throw new IllegalStateException(getAlgorithmName() + " cannot be reused for encryption");
-        default:
-            throw new IllegalStateException(getAlgorithmName() + " needs to be initialized");
-        }
+        return false;
     }
 
     private void processAADBytes(byte[] output)
     {
-        int len = 0;
-        switch (m_state.ord)
-        {
-        case State.DEC_INIT:
-            System.arraycopy(expanded_key, 0, current_mask, 0, BlockSize);
-            System.arraycopy(npub, 0, output, 0, IV_SIZE);
-            len += IV_SIZE;
-            m_state = State.DecAad;
-            break;
-        case State.ENC_INIT:
-            System.arraycopy(expanded_key, 0, current_mask, 0, BlockSize);
-            System.arraycopy(npub, 0, output, 0, IV_SIZE);
-            len += IV_SIZE;
-            m_state = State.EncAad;
-            break;
-        case State.DEC_AAD:
-        case State.ENC_AAD:
-            // If adlen is divisible by BLOCK_SIZE, add an additional padding block
-            if (adOff == adlen)
-            {
-                Arrays.fill(output, 0, BlockSize, (byte)0);
-                output[0] = 0x01;
-                return;
-            }
-            break;
-        }
-        int r_outlen = BlockSize - len;
-        int r_adlen = adlen - adOff;
-        // Fill with associated data if available
-        if (r_outlen <= r_adlen)
-        { // enough AD
-            System.arraycopy(ad, adOff, output, len, r_outlen);
-            adOff += r_outlen;
-        }
-        else
-        { // not enough AD, need to pad
-            if (r_adlen > 0) // ad might be nullptr
-            {
-                System.arraycopy(ad, adOff, output, len, r_adlen);
-                adOff += r_adlen;
-            }
-            Arrays.fill(output, len + r_adlen, len + r_outlen, (byte)0);
-            output[len + r_adlen] = 0x01;
-            switch (m_state.ord)
-            {
-            case State.DEC_AAD:
-                m_state = State.DecData;
-                break;
-            case State.ENC_AAD:
-                m_state = State.EncData;
-                break;
-            }
-        }
     }
 
     private void processBytes(byte[] m, byte[] output, int outOff, int nb_it, int nblocks_m, int nblocks_c, int mlen,
                               int nblocks_ad)
     {
-        int rv = 0;
-        byte[] outputMessage = new byte[BlockSize];
-        int i;
-        for (i = nb_its; i < nb_it; ++i)
-        {
-            int r_size = (i == nblocks_m - 1) ? mlen - i * BlockSize : BlockSize;
-            // Compute mask for the next message
-            lfsr_step();
-            if (i < nblocks_m)
-            {
-                // Compute ciphertext block
-                computeCipherBlock(m, rv, r_size, output, outOff);
-                if (forEncryption)
-                {
-                    System.arraycopy(buffer, 0, outputMessage, 0, r_size);
-                }
-                else
-                {
-                    System.arraycopy(m, rv, outputMessage, 0, r_size);
-                }
-
-                outOff += r_size;
-                rv += r_size;
-            }
-            if (i > 0 && i <= nblocks_c)
-            {
-                //get_c_block: Compute tag for ciphertext block
-                int block_offset = (i - 1) * BlockSize;
-                // If clen is divisible by BLOCK_SIZE, add an additional padding block
-                if (block_offset == mlen)
-                {
-                    Arrays.fill(buffer, 1, BlockSize, (byte)0);
-                    buffer[0] = 0x01;
-                }
-                else
-                {
-                    int r_clen = mlen - block_offset;
-                    // Fill with ciphertext if available
-                    if (BlockSize <= r_clen)
-                    { // enough ciphertext
-                        System.arraycopy(previous_outputMessage, 0, buffer, 0, BlockSize);
-                    }
-                    else
-                    { // not enough ciphertext, need to pad
-                        if (r_clen > 0) // c might be nullptr
-                        {
-                            System.arraycopy(previous_outputMessage, 0, buffer, 0, r_clen);
-                            Arrays.fill(buffer, r_clen, BlockSize, (byte)0);
-                            buffer[r_clen] = 0x01;
-                        }
-                    }
-                }
-
-                absorbCiphertext();
-            }
-            // If there is any AD left, compute tag for AD block
-            if (i + 1 < nblocks_ad)
-            {
-                absorbAAD();
-            }
-            // Cyclically shift the mask buffers
-            // Value of next_mask will be computed in the next iteration
-            swapMasks();
-            System.arraycopy(outputMessage, 0, previous_outputMessage, 0, BlockSize);
-        }
-        nb_its = i;
     }
 
     public static void xorTo(int len, byte[] x, byte[] y, byte[] z)

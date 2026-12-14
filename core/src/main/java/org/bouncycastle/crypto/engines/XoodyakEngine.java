@@ -45,105 +45,40 @@ public class XoodyakEngine
     protected void init(byte[] key, byte[] iv)
         throws IllegalArgumentException
     {
-        K = key;
-        this.iv = iv;
     }
 
     protected void processBufferAAD(byte[] input, int inOff)
     {
-        AbsorbAny(input, inOff, AADBufferSize, aadcd);
-        aadcd = 0;
     }
 
     protected void processFinalAAD()
     {
-        AbsorbAny(m_aad, 0, m_aadPos, aadcd);
     }
 
     @Override
     protected void finishAAD(State nextState, boolean isDoFinal)
     {
-        finishAAD3(nextState, isDoFinal);
     }
 
     protected void processBufferEncrypt(byte[] input, int inOff, byte[] output, int outOff)
     {
-        up(mode, state, encrypted ? 0 : 0x80); /* Up without extract */
-        /* Extract from Up and Add */
-        Bytes.xor(BlockSize, state, input, inOff, output, outOff);
-        down(mode, state, input, inOff, BlockSize, 0x00);
-        phase = PhaseDown;
-        encrypted = true;
     }
 
     protected void processBufferDecrypt(byte[] input, int inOff, byte[] output, int outOff)
     {
-        up(mode, state, encrypted ? 0 : 0x80); /* Up without extract */
-        /* Extract from Up and Add */
-        Bytes.xor(BlockSize, state, input, inOff, output, outOff);
-        down(mode, state, output, outOff, BlockSize, 0x00);
-        phase = PhaseDown;
-        encrypted = true;
     }
 
     @Override
     protected void processFinalBlock(byte[] output, int outOff)
     {
-        if (m_bufPos != 0 || !encrypted)
-        {
-            up(mode, state, encrypted ? 0 : 0x80); /* Up without extract */
-            /* Extract from Up and Add */
-            Bytes.xor(m_bufPos, state, m_buf, 0, output, outOff);
-            if (forEncryption)
-            {
-                down(mode, state, m_buf, 0, m_bufPos, 0x00);
-            }
-            else
-            {
-                down(mode, state, output, outOff, m_bufPos, 0x00);
-            }
-            phase = PhaseDown;
-        }
-        up(mode, state, 0x40);
-        System.arraycopy(state, 0, mac, 0, MAC_SIZE);
-        phase = PhaseUp;
     }
 
     protected void reset(boolean clearMac)
     {
-        super.reset(clearMac);
-        Arrays.fill(state, (byte)0);
-        encrypted = false;
-        phase = PhaseUp;
-        aadcd = (byte)0x03;
-        //Absorb key
-        int KLen = K.length;
-        int IDLen = iv.length;
-        byte[] KID = new byte[AADBufferSize];
-        mode = ModeKeyed;
-        System.arraycopy(K, 0, KID, 0, KLen);
-        System.arraycopy(iv, 0, KID, KLen, IDLen);
-        KID[KLen + IDLen] = (byte)IDLen;
-        AbsorbAny(KID, 0, KLen + IDLen + 1, 0x02);
     }
 
     private void AbsorbAny(byte[] X, int Xoff, int XLen, int Cd)
     {
-        int splitLen;
-        if (phase != PhaseUp)
-        {
-            up(mode, state, 0);
-        }
-        do
-        {
-            splitLen = Math.min(XLen, AADBufferSize);
-            down(mode, state, X, Xoff, splitLen, Cd);
-            phase = PhaseDown;
-            Cd = 0;
-            Xoff += splitLen;
-            XLen -= splitLen;
-        }
-        while (XLen != 0);
     }
 
     public static void up(XoodyakDigest.Friend friend, int mode, byte[] state, int Cu)

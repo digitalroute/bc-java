@@ -144,63 +144,6 @@ public class SM9Engine
      */
     public void init(boolean forEncryption, CipherParameters param)
     {
-        // the previous key is dropped before the new parameters are examined, so that an init this
-        // goes on to refuse leaves the engine uninitialised - processBlock then says so - rather than
-        // still holding the last key for processBlock to run under
-        this.recipient = null;
-        this.userKey = null;
-        this.random = null;
-        this.forEncryption = forEncryption;
-
-        if (forEncryption)
-        {
-            SecureRandom provided = null;
-            CipherParameters key = param;
-            if (param instanceof ParametersWithRandom)
-            {
-                ParametersWithRandom rParam = (ParametersWithRandom)param;
-                provided = rParam.getRandom();
-                key = rParam.getParameters();
-            }
-            if (!(key instanceof SM9EncPublicKeyParameters))
-            {
-                throw new IllegalArgumentException("SM9 encryption requires an SM9EncPublicKeyParameters recipient key");
-            }
-            SM9EncPublicKeyParameters recipientKey = (SM9EncPublicKeyParameters)key;
-            if (recipientKey.getHid() == SM9EncMasterPrivateKeyParameters.HID_EXCHANGE)
-            {
-                // the decryption side's refusal of a key-exchange key, made where the sender can see
-                // it: no decryption key can be derived under the exchange's hid, so a ciphertext to
-                // a recipient key formed under it could never be opened, and the mistake only
-                // showed once the recipient tried
-                throw new IllegalArgumentException(
-                    "SM9 encryption requires an encryption recipient key, not a key-exchange key under HID_EXCHANGE (0x02)");
-            }
-            // the source is obtained before the recipient is installed, as the recipient is what
-            // marks the engine initialised, and obtaining the default source can fail
-            this.random = CryptoServicesRegistrar.getSecureRandom(provided);
-            this.recipient = recipientKey;
-        }
-        else
-        {
-            if (!(param instanceof SM9EncPrivateKeyParameters))
-            {
-                throw new IllegalArgumentException("SM9 decryption requires an SM9EncPrivateKeyParameters user key");
-            }
-            SM9EncPrivateKeyParameters userKey = (SM9EncPrivateKeyParameters)param;
-            if (userKey.isExchangeKey())
-            {
-                // keep the exchange and decryption usages on separate keys - a shared
-                // key would give any exchange peer a pairing oracle on de
-                throw new IllegalArgumentException(
-                    "SM9 decryption requires an encryption user key, not a key-exchange key");
-            }
-            // a key is held to the first of the KEM and decryption it is used for
-            userKey.recordUsage(SM9EncPrivateKeyParameters.USAGE_DECRYPTION);
-            this.userKey = userKey;
-            this.recipient = null;
-            this.random = null;
-        }
     }
 
     /**
@@ -211,244 +154,25 @@ public class SM9Engine
      */
     public int getOutputSize(int inputLen)
     {
-        if (recipient == null && userKey == null)
-        {
-            // which direction the size is for depends on init, and forEncryption defaults to false,
-            // so before it this silently answered as for decryption
-            throw new IllegalStateException("SM9 engine not initialised");
-        }
-        if (inputLen < 0)
-        {
-            throw new IllegalArgumentException("inputLen cannot be negative");
-        }
-        if (forEncryption)
-        {
-            // in long arithmetic: the SM4 rounding and the 96-byte C1 || C3 overflow int near
-            // Integer.MAX_VALUE, where the int form went negative
-            long size = 96L + ((mode == Mode.SM4) ? ((((long)inputLen >> 4) + 1) << 4) : inputLen);
-            if (size > Integer.MAX_VALUE)
-            {
-                throw new IllegalArgumentException("SM9 output for " + inputLen + " bytes does not fit an array");
-            }
-            return (int)size;
-        }
-        return Math.max(0, inputLen - 96);
+        return 0;
     }
 
     public byte[] processBlock(byte[] in, int inOff, int inLen)
         throws InvalidCipherTextException
     {
-        if (inOff < 0 || inLen < 0 || inOff > in.length - inLen)
-        {
-            // the range is checked before it is copied, as SM2Engine checks it, rather than left to
-            // surface as an ArrayIndexOutOfBoundsException from the copy
-            throw new DataLengthException("input buffer too short");
-        }
-        byte[] data = new byte[inLen];
-        System.arraycopy(in, inOff, data, 0, inLen);
-
-        if (forEncryption)
-        {
-            if (recipient == null)
-            {
-                throw new IllegalStateException("SM9 engine not initialised for encryption");
-            }
-            try
-            {
-                return encrypt(data);
-            }
-            finally
-            {
-                // the copy is of the plaintext: Cipher.SM9 hands the message over in a buffer it
-                // erases itself, and this copy is erased as well
-                Arrays.clear(data);
-            }
-        }
-        if (userKey == null)
-        {
-            throw new IllegalStateException("SM9 engine not initialised for decryption");
-        }
-        return decrypt(data);
+        return null;
     }
 
     private byte[] encrypt(byte[] message)
         throws InvalidCipherTextException
     {
-        if (mode == Mode.STREAM && message.length == 0)
-        {
-            // K1_len is the message length, so an empty message has no K1 to test
-            // against zero and the retry loop would never terminate; the SM4 mode
-            // refuses it too, as it does every message of fewer than 16 bytes - see below.
-            throw new InvalidCipherTextException("SM9 stream mode cannot encrypt an empty message");
-        }
-
-        SM9EncMasterPublicKeyParameters master = recipient.getMasterPublicKey();
-        byte[] identity = recipient.getIdentity();
-        Fp12 g = master.pairingWithP2();
-        BigInteger n = SM9Curve.N;
-
-        int k1Len = (mode == Mode.SM4) ? SM4_K1_LEN : message.length;
-        if (k1Len > MAX_K1_LEN)
-        {
-            throw new InvalidCipherTextException("SM9 message too long for the stream mode KDF");
-        }
-        if (mode == Mode.STREAM && k1Len == SM4_K1_LEN)
-        {
-            // neither mode produces a 16-byte C2 - see SM4_K1_LEN
-            throw new InvalidCipherTextException("SM9 stream mode cannot encrypt a 16-byte message");
-        }
-        if (mode == Mode.SM4 && message.length < SM4_K1_LEN)
-        {
-            // fewer than 16 bytes pad to a single SM4 block, a 16-byte C2 - see SM4_K1_LEN
-            throw new InvalidCipherTextException("SM9 SM4 mode cannot encrypt a message shorter than 16 bytes");
-        }
-        if (mode == Mode.SM4 && 96L + ((((long)message.length >> 4) + 1) << 4) > Integer.MAX_VALUE)
-        {
-            // MAX_K1_LEN bounds the stream mode, whose K1 is as long as the message; the SM4 mode's
-            // bound is the ciphertext's array, the test getOutputSize makes, where the padding's
-            // length had overflowed int in the block cipher's output size
-            throw new InvalidCipherTextException("SM9 message too long for an SM4-mode ciphertext to fit an array");
-        }
-
-        for (int attempt = 0; ; ++attempt)
-        {
-            if (attempt == MAX_REDRAWS)
-            {
-                // GM/T 0044.4 7.1.1 A6 redraws r on an all-zero K1 and does not bound the redraws,
-                // because each is independent with probability 2^-(8 * K1_len). A source that yields
-                // nothing usable - only zeros, say - would make the loop spin rather than fail, so it
-                // is bounded: reaching this many draws is not a chance event.
-                throw new InvalidCipherTextException("SM9 encryption could not draw a usable ephemeral");
-            }
-            // A1: r in [1, N-1], drawn and range-checked here rather than by
-            // BigIntegers.createRandomInRange, which after a thousand draws out of range falls back
-            // to one that cannot fail - for a source that yields only zeros, r = 1
-            BigInteger r = BigIntegers.createRandomBigInteger(n.bitLength(), random);
-            if (r.signum() == 0 || r.compareTo(n) >= 0)
-            {
-                continue;
-            }
-            // C1 = [r]Q_B, formed without forming Q_B - see multiplyRecipientPoint
-            ECPoint c1;
-            try
-            {
-                c1 = master.multiplyRecipientPoint(identity, recipient.getHid(), r);
-            }
-            catch (IllegalArgumentException e)
-            {
-                // Q_B at infinity: an identity the KGC could derive no user key for, so there is no
-                // recipient to encrypt to. processBlock declares InvalidCipherTextException, and this
-                // used to escape it as a NullPointerException from the pairing instead.
-                throw new InvalidCipherTextException(e.getMessage());
-            }
-            Fp12 w = g.powSecureFixedBase(r);
-            byte[] c1b = SM9Curve.g1ToBytes(c1);
-            byte[] k = kdf(c1b, w, identity, (k1Len + K2_LEN) * 8);
-            byte[] k1 = Arrays.copyOfRange(k, 0, k1Len);
-            byte[] k2 = Arrays.copyOfRange(k, k1Len, k1Len + K2_LEN);
-            try
-            {
-                if (Arrays.areAllZeroes(k1, 0, k1Len))
-                {
-                    continue;
-                }
-                byte[] c2 = (mode == Mode.SM4) ? sm4(true, k1, message) : xor(message, k1);
-                byte[] c3 = mac(k2, c2);
-                return Arrays.concatenate(c1b, c3, c2);
-            }
-            finally
-            {
-                // K1 is the SM4 key or the keystream and K2 the MAC key; none of them is needed
-                // once the ciphertext is formed, or once the draw is discarded for an all-zero K1
-                Arrays.clear(k);
-                Arrays.clear(k1);
-                Arrays.clear(k2);
-            }
-        }
+        return null;
     }
 
     private byte[] decrypt(byte[] ciphertext)
         throws InvalidCipherTextException
     {
-        if (ciphertext.length < 64 + 32)
-        {
-            throw new InvalidCipherTextException("SM9 ciphertext too short");
-        }
-        if (mode == Mode.STREAM && ciphertext.length == 64 + 32)
-        {
-            throw new InvalidCipherTextException("SM9 stream-mode ciphertext has an empty C2");
-        }
-        if (mode == Mode.SM4 && (ciphertext.length == 64 + 32 || (ciphertext.length - (64 + 32)) % 16 != 0))
-        {
-            // SM4/ECB/PKCS#7 output is never empty and always whole blocks. Anything else would reach the
-            // block cipher once the MAC checked - which the sender, knowing K2, can arrange - and fail there
-            // with an unchecked DataLengthException; checked here it also costs no pairing.
-            throw new InvalidCipherTextException("SM9 SM4-mode ciphertext has a C2 length that is not a positive multiple of 16");
-        }
-        ECPoint c1;
-        try
-        {
-            c1 = SM9Curve.g1FromBytes(ciphertext, 0);
-        }
-        catch (IllegalArgumentException e)
-        {
-            // a coordinate at or above q is not a field element
-            throw new InvalidCipherTextException("invalid SM9 ciphertext point C1", e);
-        }
-        if (c1.isInfinity() || !c1.isValid())
-        {
-            throw new InvalidCipherTextException("invalid SM9 ciphertext point C1");
-        }
-        byte[] c1b = SM9Curve.g1ToBytes(c1);
-        byte[] c3 = Arrays.copyOfRange(ciphertext, 64, 96);
-        byte[] c2 = Arrays.copyOfRange(ciphertext, 96, ciphertext.length);
-
-        int k1Len = (mode == Mode.SM4) ? SM4_K1_LEN : c2.length;
-        if (k1Len > MAX_K1_LEN)
-        {
-            // checked before the pairing so an over-long ciphertext is rejected without paying for one
-            throw new InvalidCipherTextException("SM9 ciphertext too long for the stream mode KDF");
-        }
-        if (mode == Mode.STREAM && k1Len == SM4_K1_LEN)
-        {
-            // neither mode accepts a 16-byte C2 - see SM4_K1_LEN; refused before the pairing
-            throw new InvalidCipherTextException("SM9 stream-mode ciphertext has a 16-byte C2");
-        }
-        if (mode == Mode.SM4 && c2.length == SM4_K1_LEN)
-        {
-            // likewise in this mode, which no longer produces one - see SM4_K1_LEN
-            throw new InvalidCipherTextException("SM9 SM4-mode ciphertext has a 16-byte C2");
-        }
-
-        Fp12 w = SM9Pairing.pairing(c1, userKey.getPrivatePoint());
-        byte[] k = kdf(c1b, w, userKey.getIdentity(), (k1Len + K2_LEN) * 8);
-        byte[] k1 = Arrays.copyOfRange(k, 0, k1Len);
-        byte[] k2 = Arrays.copyOfRange(k, k1Len, k1Len + K2_LEN);
-        try
-        {
-            // B3's all-zero K1 and B5's MAC mismatch are both checked before either is acted on, and
-            // a ciphertext either one refuses is refused in the same way: the refusal does not say
-            // which check it failed
-            boolean k1Zero = Arrays.areAllZeroes(k1, 0, k1Len);
-            byte[] c3check = mac(k2, c2);
-            boolean macFailed = !Arrays.constantTimeAreEqual(c3, c3check);
-            // the MAC of C2 under K2 is erased once compared, as K2 is: for a C2 the caller chose it
-            // is the C3 that would make that ciphertext pass the check
-            Arrays.clear(c3check);
-            if (k1Zero | macFailed)
-            {
-                throw new InvalidCipherTextException("SM9 MAC check failed");
-            }
-            return (mode == Mode.SM4) ? sm4(false, k1, c2) : xor(c2, k1);
-        }
-        finally
-        {
-            // however the decryption ends, the derived keys are not needed past it - and on the
-            // rejection paths especially, K1 is the key to a ciphertext this call has refused
-            Arrays.clear(k);
-            Arrays.clear(k1);
-            Arrays.clear(k2);
-        }
+        return null;
     }
 
     /**

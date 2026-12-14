@@ -34,6 +34,10 @@ if (JavaVersion.current().isJava8Compatible()) {
 }
 
 def String deriveOSGIVersion(String prjVersion) {
+    // DigitalRoute export-control build: "-patched" is not a valid OSGi version, use it as the qualifier.
+    if (prjVersion.endsWith("-patched")) {
+        return prjVersion.replace("-patched", ".patched");
+    }
     if (prjVersion.contains("-SNAPSHOT")) {
         // Snapshots always extend to fourth level and terminate with time in seconds since epoch.
         prjVersion = prjVersion.replace("-SNAPSHOT", "");

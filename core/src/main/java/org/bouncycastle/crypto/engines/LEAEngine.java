@@ -165,44 +165,20 @@ public class LEAEngine
     public void init(final boolean pEncrypt,
                      final CipherParameters pParams)
     {
-        /* Reject invalid parameters */
-        if (!(pParams instanceof KeyParameter))
-        {
-            throw new IllegalArgumentException("Invalid parameter passed to LEA init - "
-                + pParams.getClass().getName());
-        }
-
-        /* Validate keyLength */
-        final byte[] myKey = ((KeyParameter)pParams).getKey();
-        final int myKeyLen = myKey.length;
-        if ((((myKeyLen << 1) % BLOCKSIZE) != 0)
-            || myKeyLen < BLOCKSIZE
-            || myKeyLen > (BLOCKSIZE << 1))
-        {
-            throw new IllegalArgumentException("KeyBitSize must be 128, 192 or 256");
-        }
-
-        /* Generate the round keys */
-        forEncryption = pEncrypt;
-
-        CryptoServicesRegistrar.checkConstraints(new DefaultServiceProperties(getAlgorithmName(), myKeyLen * 8, pParams, Utils.getPurpose(forEncryption)));
-
-        generateRoundKeys(myKey);
     }
 
     public void reset()
     {
-        /* NoOp */
     }
 
     public String getAlgorithmName()
     {
-        return "LEA";
+        return null;
     }
 
     public int getBlockSize()
     {
-        return BLOCKSIZE;
+        return 0;
     }
 
     public int processBlock(final byte[] pInput,
@@ -210,14 +186,7 @@ public class LEAEngine
                             final byte[] pOutput,
                             final int pOutOff)
     {
-        /* Check buffers */
-        checkBuffer(pInput, pInOff, false);
-        checkBuffer(pOutput, pOutOff, true);
-
-        /* Perform the encryption/decryption */
-        return forEncryption
-            ? encryptBlock(pInput, pInOff, pOutput, pOutOff)
-            : decryptBlock(pInput, pInOff, pOutput, pOutOff);
+        return 0;
     }
 
     /**
@@ -270,20 +239,7 @@ public class LEAEngine
                              final byte[] pOutput,
                              final int pOutOff)
     {
-        /* Load the bytes into the block */
-        Pack.littleEndianToInt(pInput, pInOff, theBlock, 0, NUMWORDS);
-
-        /* Loop through the rounds */
-        for (int i = 0; i < theRounds; i++)
-        {
-            encryptRound(i);
-        }
-
-        /* Output the bytes from the block */
-        Pack.intToLittleEndian(theBlock, pOutput, pOutOff);
-
-        /* Return # of bytes processed */
-        return BLOCKSIZE;
+        return 0;
     }
 
     /**
@@ -293,16 +249,6 @@ public class LEAEngine
      */
     private void encryptRound(final int pRound)
     {
-        final int[] myKeys = theRoundKeys[pRound];
-        int myIndex = (NUMWORDS - 1 + pRound) % NUMWORDS;
-        int myNextIndex = leftIndex(myIndex);
-        theBlock[myIndex] = ror32((theBlock[myNextIndex] ^ myKeys[KEY4]) + (theBlock[myIndex] ^ myKeys[KEY5]), ROT3);
-        myIndex = myNextIndex;
-        myNextIndex = leftIndex(myIndex);
-        theBlock[myIndex] = ror32((theBlock[myNextIndex] ^ myKeys[KEY2]) + (theBlock[myIndex] ^ myKeys[KEY3]), ROT5);
-        myIndex = myNextIndex;
-        myNextIndex = leftIndex(myIndex);
-        theBlock[myIndex] = rol32((theBlock[myNextIndex] ^ myKeys[KEY0]) + (theBlock[myIndex] ^ myKeys[KEY1]), ROT9);
     }
 
     /**
@@ -330,20 +276,7 @@ public class LEAEngine
                              final byte[] pOutput,
                              final int pOutOff)
     {
-        /* Load the bytes into the block */
-        Pack.littleEndianToInt(pInput, pInOff, theBlock, 0, NUMWORDS);
-
-        /* Loop through the rounds */
-        for (int i = theRounds - 1; i >= 0; i--)
-        {
-            decryptRound(i);
-        }
-
-        /* Output the bytes from the block */
-        Pack.intToLittleEndian(theBlock, pOutput, pOutOff);
-
-        /* Return # of bytes processed */
-        return BLOCKSIZE;
+        return 0;
     }
 
     /**
@@ -353,16 +286,6 @@ public class LEAEngine
      */
     private void decryptRound(final int pRound)
     {
-        final int[] myKeys = theRoundKeys[pRound];
-        int myPrevIndex = pRound % NUMWORDS;
-        int myIndex = rightIndex(myPrevIndex);
-        theBlock[myIndex] = (ror32(theBlock[myIndex], ROT9) - (theBlock[myPrevIndex] ^ myKeys[KEY0])) ^ myKeys[KEY1];
-        myPrevIndex = myIndex;
-        myIndex = rightIndex(myIndex);
-        theBlock[myIndex] = (rol32(theBlock[myIndex], ROT5) - (theBlock[myPrevIndex] ^ myKeys[KEY2])) ^ myKeys[KEY3];
-        myPrevIndex = myIndex;
-        myIndex = rightIndex(myIndex);
-        theBlock[myIndex] = (rol32(theBlock[myIndex], ROT3) - (theBlock[myPrevIndex] ^ myKeys[KEY4])) ^ myKeys[KEY5];
     }
 
     /**
@@ -383,29 +306,6 @@ public class LEAEngine
      */
     private void generateRoundKeys(final byte[] pKey)
     {
-        /* Determine the rounds and allocate round keys */
-        theRounds = (pKey.length >> 1) + BASEROUNDS;
-        theRoundKeys = new int[theRounds][NUMWORDS192];
-        final int numWords = pKey.length / Integers.BYTES;
-
-        /* Create and initialise working array */
-        final int[] myT = new int[numWords];
-        Pack.littleEndianToInt(pKey, 0, myT, 0, numWords);
-
-        /* Switch on number of words in the key */
-        switch (numWords)
-        {
-        case NUMWORDS128:
-            generate128RoundKeys(myT);
-            break;
-        case NUMWORDS192:
-            generate192RoundKeys(myT);
-            break;
-        case NUMWORDS256:
-        default:
-            generate256RoundKeys(myT);
-            break;
-        }
     }
 
     /**
@@ -415,24 +315,6 @@ public class LEAEngine
      */
     private void generate128RoundKeys(final int[] pWork)
     {
-        for (int i = 0; i < theRounds; ++i)
-        {
-            final int myDelta = rol32(DELTA[i & MASK128], i);
-
-            int j = 0;
-            pWork[j] = rol32(pWork[j++] + myDelta, ROT1);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT3);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT6);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j), ROT11);
-
-            final int[] myKeys = theRoundKeys[i];
-            myKeys[KEY0] = pWork[KEY0];
-            myKeys[KEY1] = pWork[KEY1];
-            myKeys[KEY2] = pWork[KEY2];
-            myKeys[KEY3] = pWork[KEY1];
-            myKeys[KEY4] = pWork[KEY3];
-            myKeys[KEY5] = pWork[KEY1];
-        }
     }
 
     /**
@@ -442,19 +324,6 @@ public class LEAEngine
      */
     private void generate192RoundKeys(final int[] pWork)
     {
-        for (int i = 0; i < theRounds; ++i)
-        {
-            final int myDelta = rol32(DELTA[i % NUMWORDS192], i);
-
-            int j = 0;
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT1);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT3);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT6);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT11);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT13);
-            pWork[j] = rol32(pWork[j] + rol32(myDelta, j++), ROT17);
-            System.arraycopy(pWork, 0, theRoundKeys[i], 0, j);
-        }
     }
 
     /**
@@ -464,26 +333,6 @@ public class LEAEngine
      */
     private void generate256RoundKeys(final int[] pWork)
     {
-        int index = 0;
-        for (int i = 0; i < theRounds; ++i)
-        {
-            final int myDelta = rol32(DELTA[i & MASK256], i);
-            final int[] myKeys = theRoundKeys[i];
-
-            int j = 0;
-            myKeys[j] = rol32(pWork[index & MASK256] + myDelta, ROT1);
-            pWork[index++ & MASK256] = myKeys[j++];
-            myKeys[j] = rol32(pWork[index & MASK256] + rol32(myDelta, j), ROT3);
-            pWork[index++ & MASK256] = myKeys[j++];
-            myKeys[j] = rol32(pWork[index & MASK256] + rol32(myDelta, j), ROT6);
-            pWork[index++ & MASK256] = myKeys[j++];
-            myKeys[j] = rol32(pWork[index & MASK256] + rol32(myDelta, j), ROT11);
-            pWork[index++ & MASK256] = myKeys[j++];
-            myKeys[j] = rol32(pWork[index & MASK256] + rol32(myDelta, j), ROT13);
-            pWork[index++ & MASK256] = myKeys[j++];
-            myKeys[j] = rol32(pWork[index & MASK256] + rol32(myDelta, j), ROT17);
-            pWork[index++ & MASK256] = myKeys[j];
-        }
     }
 
     /**

@@ -125,99 +125,36 @@ public class PhotonBeetleEngine
     protected void init(byte[] key, byte[] iv)
         throws IllegalArgumentException
     {
-        K = key;
-        N = iv;
     }
 
     protected void processBufferAAD(byte[] input, int inOff)
     {
-        photonPermutation(state);
-        Bytes.xorTo(BlockSize, input, inOff, state);
     }
 
     @Override
     protected void finishAAD(State nextState, boolean isDoFinal)
     {
-        finishAAD3(nextState, isDoFinal);
     }
 
     protected void processFinalAAD()
     {
-        int aadLen = aadOperator.getLen();
-        if (aadLen != 0)
-        {
-            if (m_aadPos != 0)
-            {
-                photonPermutation(state);
-                Bytes.xorTo(m_aadPos, m_aad, state);
-                if (m_aadPos < BlockSize)
-                {
-                    state[m_aadPos] ^= 0x01; // ozs
-                }
-            }
-            state[STATE_INBYTES - 1] ^= select(dataOperator.getLen() - (forEncryption ? 0 : MAC_SIZE) > 0,
-                ((aadLen % BlockSize) == 0), (byte)3, (byte)4) << LAST_THREE_BITS_OFFSET;
-        }
     }
 
     protected void processBufferEncrypt(byte[] input, int inOff, byte[] output, int outOff)
     {
-        rhoohr(output, outOff, input, inOff, BlockSize);
-        Bytes.xorTo(BlockSize, input, inOff, state);
     }
 
     protected void processBufferDecrypt(byte[] input, int inOff, byte[] output, int outOff)
     {
-        rhoohr(output, outOff, input, inOff, BlockSize);
-        Bytes.xorTo(BlockSize, output, outOff, state);
     }
 
     @Override
     protected void processFinalBlock(byte[] output, int outOff)
     {
-        int len = dataOperator.getLen() - (forEncryption ? 0 : MAC_SIZE);
-        int bufferLen = m_bufPos;// - (forEncryption ? 0 : MAC_SIZE);
-        int aadLen = aadOperator.getLen();
-        if (aadLen != 0 || len != 0)
-        {
-            input_empty = false;
-        }
-        byte c1 = select((aadLen != 0), ((len % BlockSize) == 0), (byte)5, (byte)6);
-
-        if (len != 0)
-        {
-            if (bufferLen != 0)
-            {
-                rhoohr(output, outOff, m_buf, 0, bufferLen);
-                if (forEncryption)
-                {
-                    Bytes.xorTo(bufferLen, m_buf, state);
-                }
-                else
-                {
-                    Bytes.xorTo(bufferLen, output, outOff, state);
-                }
-                if (bufferLen < BlockSize)
-                {
-                    state[bufferLen] ^= 0x01; // ozs
-                }
-            }
-            state[STATE_INBYTES - 1] ^= c1 << LAST_THREE_BITS_OFFSET;
-        }
-        else if (input_empty)
-        {
-            state[STATE_INBYTES - 1] ^= 1 << LAST_THREE_BITS_OFFSET;
-        }
-        photonPermutation(state);
-        System.arraycopy(state, 0, mac, 0, MAC_SIZE);
     }
 
     protected void reset(boolean clearMac)
     {
-        super.reset(clearMac);
-        input_empty = true;
-        System.arraycopy(K, 0, state, 0, K.length);
-        System.arraycopy(N, 0, state, K.length, N.length);
     }
 
     private static void photonPermutation(byte[] state)
@@ -276,34 +213,11 @@ public class PhotonBeetleEngine
 
     private byte select(boolean condition1, boolean condition2, byte option3, byte option4)
     {
-        if (condition1 && condition2)
-        {
-            return 1;
-        }
-        if (condition1)
-        {
-            return 2;
-        }
-        if (condition2)
-        {
-            return option3;
-        }
-        return option4;
+        return 0;
     }
 
     private void rhoohr(byte[] ciphertext, int outOff, byte[] plaintext, int inOff, int DBlen_inbytes)
     {
-        photonPermutation(state);
-        byte[] OuterState_part1_ROTR1 = new byte[D];
-        int i, loop_end = Math.min(DBlen_inbytes, RATE_INBYTES_HALF);
-        for (i = 0; i < RATE_INBYTES_HALF - 1; i++)
-        {
-            OuterState_part1_ROTR1[i] = (byte)(((state[i] & 0xFF) >>> 1) | ((state[(i + 1)] & 1) << 7));
-        }
-        OuterState_part1_ROTR1[RATE_INBYTES_HALF - 1] = (byte)(((state[i] & 0xFF) >>> 1) | ((state[0] & 1) << 7));
-        Bytes.xor(loop_end, state, RATE_INBYTES_HALF, plaintext, inOff, ciphertext, outOff);
-        Bytes.xor(DBlen_inbytes - loop_end, OuterState_part1_ROTR1, loop_end - RATE_INBYTES_HALF, plaintext,
-            inOff + loop_end, ciphertext, outOff + loop_end);
     }
 
     public static void photonPermutation(PhotonBeetleDigest.Friend friend, byte[] state)
